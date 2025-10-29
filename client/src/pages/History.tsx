@@ -6,12 +6,23 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLogs } from "@/hooks/useLogs";
 import AchievementBadges from "@/components/achievements/AchievementBadges";
+import RiskScoreCard from "@/components/analytics/RiskScoreCard";
+import { analyzeRisk } from "@/lib/riskAnalysis";
+import { useCurrentAqi } from "@/hooks/useAqi";
+import { useAuth } from "@/contexts/AuthContext";
 import { Download, Calendar, Filter } from "lucide-react";
 import { format } from "date-fns";
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 
 export default function History() {
   const { logs, loading } = useLogs();
+  const { userProfile } = useAuth();
+  const { data: aqiData } = useCurrentAqi(
+    userProfile?.defaultLocation?.lat,
+    userProfile?.defaultLocation?.lng
+  );
+  
+  const riskAnalysis = analyzeRisk(logs, aqiData?.aqi);
 
   const severityColors = {
     none: "#22c55e",
@@ -95,13 +106,18 @@ export default function History() {
         </div>
 
         {/* Charts */}
-        <Tabs defaultValue="severity" className="w-full">
-          <TabsList className="grid w-full grid-cols-4">
+        <Tabs defaultValue="risk" className="w-full">
+          <TabsList className="grid w-full grid-cols-5 text-xs">
+            <TabsTrigger value="risk">Risk</TabsTrigger>
             <TabsTrigger value="severity">Severity</TabsTrigger>
             <TabsTrigger value="aqi">AQI</TabsTrigger>
             <TabsTrigger value="inhaler">Inhaler</TabsTrigger>
             <TabsTrigger value="achievements">Badges</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="risk">
+            <RiskScoreCard analysis={riskAnalysis} />
+          </TabsContent>
 
           <TabsContent value="severity" className="space-y-4">
             <Card>

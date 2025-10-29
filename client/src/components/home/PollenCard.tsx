@@ -12,15 +12,15 @@ export default function PollenCard({ index, level, topAllergens }: PollenCardPro
   const getLevelColor = (level: string) => {
     switch (level) {
       case "low":
-        return "#22c55e";
+        return "hsl(142 71% 45%)"; // green-600
       case "moderate":
-        return "#eab308";
+        return "hsl(47 96% 53%)"; // yellow-500
       case "high":
-        return "#f97316";
+        return "hsl(25 95% 53%)"; // orange-500
       case "very_high":
-        return "#ef4444";
+        return "hsl(0 84% 60%)"; // red-500
       default:
-        return "#94a3b8";
+        return "hsl(215 16% 47%)"; // slate-500
     }
   };
 
@@ -29,17 +29,18 @@ export default function PollenCard({ index, level, topAllergens }: PollenCardPro
   };
 
   return (
-    <Card className="bg-gradient-to-br from-green-500/10 to-yellow-500/5">
+    <Card className="bg-gradient-to-br from-green-500/10 to-yellow-500/5" data-testid="card-pollen">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-base flex items-center gap-2">
-            <Leaf className="w-5 h-5 text-green-600 dark:text-green-400" />
+            <Leaf className="w-5 h-5 text-green-600 dark:text-green-400" data-testid="icon-pollen" />
             Pollen Levels
           </CardTitle>
           <Badge
             variant="secondary"
+            className="no-default-hover-elevate"
             style={{
-              backgroundColor: `${getLevelColor(level)}20`,
+              backgroundColor: `color-mix(in srgb, ${getLevelColor(level)} 20%, transparent)`,
               color: getLevelColor(level),
               borderColor: getLevelColor(level),
             }}
@@ -54,6 +55,7 @@ export default function PollenCard({ index, level, topAllergens }: PollenCardPro
           <div
             className="text-4xl font-mono font-medium"
             style={{ color: getLevelColor(level) }}
+            data-testid="text-pollen-index"
           >
             {index}
           </div>
@@ -65,9 +67,9 @@ export default function PollenCard({ index, level, topAllergens }: PollenCardPro
             <div className="text-xs font-medium text-muted-foreground">
               Top Allergens
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2" data-testid="list-allergens">
               {topAllergens.map((allergen, index) => (
-                <Badge key={index} variant="outline" className="text-xs">
+                <Badge key={index} variant="outline" className="text-xs" data-testid={`badge-allergen-${index}`}>
                   {allergen}
                 </Badge>
               ))}

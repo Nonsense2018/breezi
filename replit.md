@@ -2,9 +2,30 @@
 
 ## Overview
 
-Breezi is a Progressive Web App (PWA) designed to help students manage asthma through real-time air quality monitoring, symptom tracking, and personalized alerts. The application provides EPA-standard AQI data, interactive visualizations, and a privacy-first approach to health data management.
+Breezi is a Progressive Web App (PWA) designed to help students manage asthma through real-time air quality monitoring, symptom tracking, and personalized alerts. The application provides EPA-standard AQI data, interactive visualizations, pollen tracking, educational content, achievement badges, AI-powered risk analysis, and a privacy-first approach to health data management.
 
-**Core Purpose:** Enable users to proactively manage asthma by correlating air quality data with symptom patterns and receiving timely alerts when conditions are unfavorable.
+**Core Purpose:** Enable users to proactively manage asthma by correlating air quality data with symptom patterns, receiving timely alerts when conditions are unfavorable, and gaining personalized insights through advanced analytics.
+
+## Recent Updates (October 2025)
+
+**New Features Implemented:**
+1. **AQI Forecast Visualization** - Multi-day air quality forecasts from AirNow API displayed on home dashboard
+2. **Pollen Data Integration** - Seasonal pollen index tracking (0-12 scale) with top allergen identification
+3. **Educational Content Hub** - Comprehensive learning page (/learn) with:
+   - EPA AQI color guide (all 6 severity levels)
+   - Asthma management tips (triggers, medications, action plans, environment control)
+   - Breathing exercises (pursed-lip, diaphragmatic, box breathing)
+   - Emergency care guidelines and external resources
+4. **Achievement System** - Gamification with 6 achievement badges and streak tracking:
+   - Getting Started, Week Warrior, Monthly Champion
+   - Dedicated Tracker, Health Champion, Consistency Pro
+   - Visual progress indicators and current streak display
+5. **AI-Powered Risk Analysis** - Intelligent risk scoring (0-100) based on:
+   - Symptom severity trends and patterns
+   - AQI correlation analysis
+   - Trigger frequency identification
+   - Inhaler usage patterns
+   - Personalized insights and actionable recommendations
 
 ## User Preferences
 
@@ -30,13 +51,27 @@ Preferred communication style: Simple, everyday language.
 **State Management:**
 - React Context API for global state (Auth, Theme)
 - TanStack Query (React Query) for server state and data fetching
+  - Custom hooks: useAqi, useLogs, useAlerts, usePollen, useAqiForecast
+  - Automatic cache management and background refetching
+  - Loading/error state handling
 - Local component state with React hooks
 - Firebase real-time listeners for live data updates
+
+**Key Pages:**
+- `/` - Home dashboard with current AQI, forecasts, pollen data, quick actions
+- `/log` - Symptom logging form with severity, symptoms, triggers, inhaler tracking
+- `/history` - Analytics hub with 5 tabs: Risk Analysis, Severity Trends, AQI Distribution, Inhaler Usage, Achievement Badges
+- `/alerts` - Custom alert rule management with threshold configuration
+- `/map` - Nearby AQI monitoring stations map view
+- `/learn` - Educational content with AQI guides, asthma tips, breathing exercises
+- `/settings` - User profile, preferences, location management
 
 **Key Design Decisions:**
 - **Mobile-first PWA:** Optimized for mobile devices with native-like experience through service workers and web app manifest
 - **Accessibility:** Adjustable text sizing (0.8x-1.5x), dark mode, screen reader support
 - **Information hierarchy:** Data readability prioritized over visual flourish, using Material Design patterns for health monitoring clarity
+- **Gamification:** Achievement badges and streak tracking to encourage consistent symptom logging
+- **Data-driven insights:** AI-powered risk analysis correlates symptoms with environmental conditions
 
 ### Backend Architecture
 
@@ -46,10 +81,11 @@ Preferred communication style: Simple, everyday language.
 - Middleware for JSON parsing and request logging
 
 **API Structure:**
-- `/api/aqi/current` - Fetch current AQI data for coordinates
-- `/api/aqi/forecast` - Get AQI forecasts (planned)
-- `/api/location/geocode` - Convert location queries to coordinates
-- `/api/alerts/test` - Send test notifications
+- `/api/aqi/current` - Fetch current AQI data for coordinates from AirNow API
+- `/api/aqi/forecast` - Get multi-day AQI forecasts from AirNow API
+- `/api/pollen/current` - Get seasonal pollen estimates (0-12 index with top allergens)
+- `/api/location/geocode` - Convert location queries to coordinates via OpenStreetMap
+- `/api/alerts/test` - Send test push notifications
 
 **Authentication & Authorization:**
 - Firebase Authentication (Email/Password)
@@ -84,8 +120,21 @@ Preferred communication style: Simple, everyday language.
 - Symptoms array (cough, wheeze, tightness, shortness)
 - Inhaler usage (boolean) and puff count
 - Triggers (exercise, smoke, pollen, cold, dust, pet)
-- Associated AQI, pollutant, pollen index
+- Associated AQI, pollutant, pollen index (0-12)
+- Location (city, zip)
 - Optional notes (500 char limit)
+
+**Risk Analysis (computed client-side):**
+- Overall risk level (low/moderate/high/very_high)
+- Risk score (0-100) based on multiple factors:
+  - Average symptom severity and recent trends
+  - Inhaler usage frequency
+  - Current AQI conditions
+  - Recent severe episodes
+- Key insights (symptom trends, AQI correlations, trigger patterns)
+- Personalized recommendations
+- Top trigger identification with frequency tracking
+- AQI threshold correlation analysis
 
 **Alert Rule:**
 - AQI threshold trigger

@@ -22,21 +22,29 @@ export default function AchievementBadges({ logs }: AchievementBadgesProps) {
   const calculateStreak = (): number => {
     if (logs.length === 0) return 0;
 
-    const sortedLogs = [...logs].sort((a, b) => 
-      new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-    );
+    // Group logs by calendar day to avoid double-counting
+    const daySet = new Set<string>();
+    logs.forEach(log => {
+      const dayKey = startOfDay(new Date(log.timestamp)).toISOString();
+      daySet.add(dayKey);
+    });
+
+    const uniqueDays = Array.from(daySet)
+      .map(day => new Date(day))
+      .sort((a, b) => b.getTime() - a.getTime());
+
+    if (uniqueDays.length === 0) return 0;
 
     let streak = 0;
     const today = startOfDay(new Date());
     let checkDate = today;
 
-    for (let i = 0; i < sortedLogs.length; i++) {
-      const logDate = startOfDay(new Date(sortedLogs[i].timestamp));
+    for (let i = 0; i < uniqueDays.length; i++) {
+      const logDate = startOfDay(uniqueDays[i]);
       const daysDiff = differenceInDays(checkDate, logDate);
 
       if (daysDiff === 0) {
-        if (streak === 0 || i > 0) streak++;
-        continue;
+        streak++;
       } else if (daysDiff === 1) {
         streak++;
         checkDate = logDate;
