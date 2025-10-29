@@ -92,6 +92,63 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/pollen/current", async (req, res) => {
+    try {
+      const { lat, lng } = req.query;
+      
+      if (!lat || !lng) {
+        return res.status(400).json({ error: "Latitude and longitude required" });
+      }
+
+      // For MVP, return estimated pollen data based on season and location
+      // In production, integrate with a pollen API like Ambee or similar
+      const now = new Date();
+      const month = now.getMonth(); // 0-11
+      
+      // Simple seasonal pollen estimation
+      let index = 3; // default moderate
+      let level = "moderate";
+      let topAllergens = ["Grass", "Tree"];
+      
+      // Spring (Mar-May): High pollen
+      if (month >= 2 && month <= 4) {
+        index = 8;
+        level = "high";
+        topAllergens = ["Tree Pollen", "Grass", "Birch"];
+      }
+      // Summer (Jun-Aug): Moderate to high
+      else if (month >= 5 && month <= 7) {
+        index = 6;
+        level = "moderate";
+        topAllergens = ["Grass", "Ragweed"];
+      }
+      // Fall (Sep-Nov): Moderate
+      else if (month >= 8 && month <= 10) {
+        index = 5;
+        level = "moderate";
+        topAllergens = ["Ragweed", "Mold"];
+      }
+      // Winter (Dec-Feb): Low
+      else {
+        index = 2;
+        level = "low";
+        topAllergens = ["Indoor Allergens"];
+      }
+
+      const pollenData = {
+        index,
+        level,
+        topAllergens,
+        observedAt: new Date(),
+      };
+
+      res.json(pollenData);
+    } catch (error: any) {
+      console.error("Pollen fetch error:", error);
+      res.status(500).json({ error: error.message || "Failed to fetch pollen data" });
+    }
+  });
+
   // Symptom Log Routes (Firestore operations handled on client via Firebase SDK)
   // These are proxy routes if you want server-side validation
   app.get("/api/logs", async (req, res) => {

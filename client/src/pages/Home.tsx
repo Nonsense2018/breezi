@@ -4,9 +4,12 @@ import TopBar from "@/components/layout/TopBar";
 import BottomNav from "@/components/layout/BottomNav";
 import AqiCard from "@/components/home/AqiCard";
 import ForecastStrip from "@/components/home/ForecastStrip";
+import PollenCard from "@/components/home/PollenCard";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCurrentAqi, useAqiForecast } from "@/hooks/useAqi";
+import { useCurrentPollen } from "@/hooks/usePollen";
 import { PlusCircle, Bell, Map as MapIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -23,6 +26,11 @@ export default function Home() {
   );
   
   const { data: forecastData } = useAqiForecast(
+    userProfile?.defaultLocation?.lat || userLat,
+    userProfile?.defaultLocation?.lng || userLng
+  );
+  
+  const { data: pollenData } = useCurrentPollen(
     userProfile?.defaultLocation?.lat || userLat,
     userProfile?.defaultLocation?.lng || userLng
   );
@@ -116,6 +124,15 @@ export default function Home() {
         {/* Forecast */}
         {forecastData && forecastData.length > 0 && (
           <ForecastStrip forecasts={forecastData} />
+        )}
+
+        {/* Pollen Information */}
+        {pollenData && (
+          <PollenCard
+            index={pollenData.index}
+            level={pollenData.level}
+            topAllergens={pollenData.topAllergens}
+          />
         )}
 
         {/* Quick Actions */}
