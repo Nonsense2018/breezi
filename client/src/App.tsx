@@ -16,6 +16,7 @@ import History from "@/pages/History";
 import Alerts from "@/pages/Alerts";
 import Map from "@/pages/Map";
 import Settings from "@/pages/Settings";
+import Learn from "@/pages/Learn";
 import NotFound from "@/pages/not-found";
 
 // Auth gate component
@@ -79,6 +80,9 @@ function Router() {
       </Route>
       <Route path="/settings">
         <ProtectedRoute component={Settings} />
+      </Route>
+      <Route path="/learn">
+        <ProtectedRoute component={Learn} />
       </Route>
 
       {/* 404 */}

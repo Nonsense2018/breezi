@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLogs } from "@/hooks/useLogs";
+import AchievementBadges from "@/components/achievements/AchievementBadges";
 import { Download, Calendar, Filter } from "lucide-react";
 import { format } from "date-fns";
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
@@ -95,10 +96,11 @@ export default function History() {
 
         {/* Charts */}
         <Tabs defaultValue="severity" className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="severity">Severity</TabsTrigger>
             <TabsTrigger value="aqi">AQI</TabsTrigger>
             <TabsTrigger value="inhaler">Inhaler</TabsTrigger>
+            <TabsTrigger value="achievements">Badges</TabsTrigger>
           </TabsList>
 
           <TabsContent value="severity" className="space-y-4">
@@ -184,6 +186,10 @@ export default function History() {
                 )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="achievements">
+            <AchievementBadges logs={logs} />
           </TabsContent>
         </Tabs>
 
