@@ -1,4 +1,7 @@
 import { useState, useEffect } from "react";
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
+import { Icon } from "leaflet";
+import "leaflet/dist/leaflet.css";
 import TopBar from "@/components/layout/TopBar";
 import BottomNav from "@/components/layout/BottomNav";
 import { Card } from "@/components/ui/card";
@@ -18,6 +21,36 @@ interface Station {
   aqi: number;
   pollutant: string;
   city: string;
+}
+
+// Component to recenter map when location changes
+function MapRecenter({ center }: { center: [number, number] }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView(center, 12);
+  }, [center, map]);
+  return null;
+}
+
+// Custom marker icon based on AQI level
+function getMarkerIcon(aqi: number) {
+  const category = getAqiCategory(aqi);
+  const color = category.color;
+  
+  const svgIcon = `
+    <svg width="32" height="42" viewBox="0 0 32 42" xmlns="http://www.w3.org/2000/svg">
+      <path d="M16 0C7.2 0 0 7.2 0 16c0 12 16 26 16 26s16-14 16-26C32 7.2 24.8 0 16 0z" fill="${color}"/>
+      <circle cx="16" cy="16" r="8" fill="white"/>
+      <text x="16" y="20" text-anchor="middle" font-size="10" font-weight="bold" fill="${color}">${aqi}</text>
+    </svg>
+  `;
+  
+  return new Icon({
+    iconUrl: `data:image/svg+xml;base64,${btoa(svgIcon)}`,
+    iconSize: [32, 42],
+    iconAnchor: [16, 42],
+    popupAnchor: [0, -42],
+  });
 }
 
 export default function Map() {
@@ -192,54 +225,81 @@ export default function Map() {
           </div>
         </Card>
 
-        {/* Map Visualization - Simplified with location pin */}
-        <Card className="aspect-square bg-gradient-to-br from-primary/5 to-primary/10 relative overflow-hidden">
-          <div className="absolute inset-0 flex items-center justify-center">
+        {/* Interactive Map */}
+        <Card className="overflow-hidden" data-testid="card-map">
+          <div className="h-96 relative">
             {userLocation && !loadingStations ? (
-              <div className="text-center space-y-4">
-                <div className="relative">
-                  <MapPin className="w-16 h-16 mx-auto text-primary animate-bounce" style={{ animationDuration: '2s' }} />
-                  {selectedStation && (
-                    <div 
-                      className="absolute -top-8 left-1/2 -translate-x-1/2 text-4xl font-mono font-bold whitespace-nowrap"
-                      style={{ color: getAqiCategory(selectedStation.aqi).color }}
-                    >
-                      {selectedStation.aqi}
-                    </div>
-                  )}
-                </div>
-                <div className="text-sm font-medium text-foreground">
-                  {selectedStation?.city || "Your Location"}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {userLocation.lat.toFixed(4)}, {userLocation.lng.toFixed(4)}
-                </div>
-              </div>
+              <MapContainer
+                center={[userLocation.lat, userLocation.lng]}
+                zoom={12}
+                style={{ height: "100%", width: "100%" }}
+                className="z-0"
+              >
+                <TileLayer
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                />
+                <MapRecenter center={[userLocation.lat, userLocation.lng]} />
+                
+                {stations.map((station) => (
+                  <Marker
+                    key={station.id}
+                    position={[station.lat, station.lng]}
+                    icon={getMarkerIcon(station.aqi)}
+                    eventHandlers={{
+                      click: () => setSelectedStation(station),
+                    }}
+                  >
+                    <Popup>
+                      <div className="text-sm space-y-1">
+                        <div className="font-medium">{station.name}</div>
+                        <div className="text-muted-foreground">{station.city}</div>
+                        <div className="flex items-center gap-2 mt-2">
+                          <span
+                            className="text-2xl font-mono font-bold"
+                            style={{ color: getAqiCategory(station.aqi).color }}
+                          >
+                            {station.aqi}
+                          </span>
+                          <span className="text-xs">
+                            {getAqiCategory(station.aqi).label}
+                          </span>
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {station.pollutant}
+                        </div>
+                      </div>
+                    </Popup>
+                  </Marker>
+                ))}
+              </MapContainer>
             ) : (
-              <div className="text-center space-y-3">
-                <Loader2 className="w-12 h-12 mx-auto text-muted-foreground animate-spin" />
-                <div className="text-sm text-muted-foreground">
-                  Loading air quality stations...
+              <div className="absolute inset-0 flex items-center justify-center bg-muted/20">
+                <div className="text-center space-y-3">
+                  <Loader2 className="w-12 h-12 mx-auto text-muted-foreground animate-spin" />
+                  <div className="text-sm text-muted-foreground">
+                    Loading map and air quality stations...
+                  </div>
                 </div>
               </div>
             )}
-          </div>
 
-          {/* Current Location Button */}
-          <Button
-            variant="default"
-            size="icon"
-            className="absolute bottom-4 right-4"
-            onClick={getUserLocation}
-            data-testid="button-current-location"
-          >
-            <Navigation className="w-5 h-5" />
-          </Button>
+            {/* Current Location Button */}
+            <Button
+              variant="default"
+              size="icon"
+              className="absolute bottom-4 right-4 z-[1000] shadow-lg"
+              onClick={getUserLocation}
+              data-testid="button-current-location"
+            >
+              <Navigation className="w-5 h-5" />
+            </Button>
+          </div>
         </Card>
 
         {/* Station Details */}
         {selectedStation && (
-          <Card className="p-4 space-y-4">
+          <Card className="p-4 space-y-4" data-testid="card-station-details">
             <div className="space-y-2">
               <h3 className="font-medium text-foreground">{selectedStation.name}</h3>
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -253,6 +313,7 @@ export default function Map() {
                 <div
                   className="text-4xl font-mono font-bold mb-1"
                   style={{ color: getAqiCategory(selectedStation.aqi).color }}
+                  data-testid="text-station-aqi"
                 >
                   {selectedStation.aqi}
                 </div>
@@ -276,44 +337,12 @@ export default function Map() {
           </Card>
         )}
 
-        {/* Nearby Stations List */}
-        {stations.length > 0 && (
-          <div className="space-y-3">
-            <h3 className="text-sm font-medium text-foreground px-1">Nearby Stations</h3>
-            {stations.map((station) => (
-              <Card
-                key={station.id}
-                className={`p-4 cursor-pointer hover-elevate ${
-                  selectedStation?.id === station.id ? "ring-2 ring-primary" : ""
-                }`}
-                onClick={() => setSelectedStation(station)}
-                data-testid={`station-${station.id}`}
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="font-medium text-foreground mb-1">{station.name}</div>
-                    <div className="text-sm text-muted-foreground">{station.city}</div>
-                  </div>
-                  <div className="text-right">
-                    <div
-                      className="text-2xl font-mono font-bold"
-                      style={{ color: getAqiCategory(station.aqi).color }}
-                    >
-                      {station.aqi}
-                    </div>
-                  </div>
-                </div>
-              </Card>
-            ))}
-          </div>
-        )}
-
         {/* Info Card */}
         <Card className="p-4 bg-primary/5 border-primary/20">
           <div className="flex gap-3">
             <MapPin className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />
             <div className="text-sm text-muted-foreground leading-relaxed">
-              Search for any city or ZIP code to view air quality monitoring stations and AQI levels in that area.
+              Click on markers to view air quality details. Search for any city or ZIP code to explore different locations.
             </div>
           </div>
         </Card>
