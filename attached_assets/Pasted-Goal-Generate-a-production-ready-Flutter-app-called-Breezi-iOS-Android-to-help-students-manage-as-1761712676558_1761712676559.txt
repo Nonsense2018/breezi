@@ -1,0 +1,386 @@
+Goal: Generate a production-ready Flutter app called Breezi (iOS/Android) to help students manage asthma using real-time AQI, alerts, and symptom logging. Use Flutter + Firebase (+ Cloud Functions) and external AQI APIs. Write clean, commented code with a modern, accessible UI.
+
+Stack & Libraries
+
+Flutter 3 / Dart
+
+State mgmt: Riverpod (hooks_riverpod)
+
+Networking: dio
+
+Location: geolocator, geocoding
+
+Firebase: firebase_core, firebase_auth, cloud_firestore, firebase_messaging, firebase_analytics
+
+Local notifications: flutter_local_notifications
+
+Charts: fl_chart
+
+Storage/cache: shared_preferences
+
+Connectivity: connectivity_plus
+
+Misc: intl, url_launcher, json_serializable, build_runner
+
+(Optional) freezed for models
+
+Project Structure (create all files)
+lib/
+  main.dart
+  app.dart
+  router.dart
+  theme.dart
+  utils/
+    aqi_colors.dart
+    aqi_text.dart
+    result.dart
+    validators.dart
+  core/
+    env.dart
+    permissions.dart
+    localization.dart
+  data/
+    models/
+      user_profile.dart
+      log_entry.dart
+      alert_rule.dart
+      aqi_reading.dart
+      pollen_reading.dart
+    services/
+      aqi_service.dart
+      pollen_service.dart
+      location_service.dart
+      notification_service.dart
+      auth_service.dart
+      firestore_service.dart
+      cache_service.dart
+  features/
+    auth/
+      auth_gate.dart
+      sign_in_screen.dart
+      register_screen.dart
+    onboarding/
+      onboarding_screen.dart
+    home/
+      home_screen.dart
+      widgets/current_aqi_card.dart
+      widgets/forecast_strip.dart
+    log/
+      log_form_screen.dart
+    history/
+      history_screen.dart
+      widgets/severity_chart.dart
+      widgets/aqi_bucket_chart.dart
+      widgets/inhaler_chart.dart
+    alerts/
+      alerts_screen.dart
+      edit_alert_rule_sheet.dart
+    map/
+      map_screen.dart
+      station_sheet.dart
+    settings/
+      settings_screen.dart
+      profile_section.dart
+      privacy_section.dart
+  providers/
+    auth_providers.dart
+    aqi_providers.dart
+    log_providers.dart
+    alert_providers.dart
+    settings_providers.dart
+assets/
+  icons/  fonts/
+test/
+  unit/
+  widget/
+
+Configuration
+
+Use dart-define for secrets: AIRNOW_API_KEY, IQAIR_API_KEY (don’t hardcode in repo).
+
+Add .env.example and README instructions for running with --dart-define.
+
+Add Android/iOS notification setup & background handlers.
+
+Firestore Data Model
+
+users/{uid}:
+
+displayName (string), email (string), defaultLocation {city, zip, lat, lng}, thresholdAqi (int, default 100), units (“F”|“C”), darkMode (bool), a11yTextScale (double)
+
+logs/{uid}/entries/{entryId}:
+
+timestamp (Timestamp), severity (“none|mild|moderate|severe”), symptoms (array: cough,wheeze,tightness), inhalerUsed (bool), puffs (int), triggers (array: exercise,smoke,pollen,cold), note (string), aqi (int), pollutant (string), pollenIndex (int), city (string), zip (string)
+
+alerts/{uid}/rules/{ruleId}:
+
+threshold (int), categories (array: pm25,ozone), locations (array of city/zip), schedule (“morning|evening|both”), enabled (bool), forecastLeadDays (int 0–1)
+
+Firestore Security Rules (create firestore.rules)
+// users can read/write only their data
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+
+    match /users/{uid} {
+      allow read, update, delete: if isOwner(uid);
+      allow create: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    match /logs/{uid}/entries/{entryId} {
+      allow read, write: if isOwner(uid);
+    }
+
+    match /alerts/{uid}/rules/{ruleId} {
+      allow read, write: if isOwner(uid);
+    }
+  }
+}
+
+Cloud Functions (TypeScript) – create /functions
+
+checkAqiAndNotify.ts: Scheduled (every 30 min).
+
+Read all user default locations + rules.
+
+Fetch AQI for each location.
+
+Compare to thresholds; send push via FCM.
+
+sendTestNotification.ts: Callable to send a test push for current user.
+
+Secure API keys via Functions env: functions.config().airnow.key, functions.config().iqair.key.
+
+Example (sketch):
+
+import * as functions from "firebase-functions";
+import * as admin from "firebase-admin";
+import fetch from "node-fetch";
+admin.initializeApp();
+
+const AIRNOW_KEY = functions.config().airnow.key;
+
+export const checkAqiAndNotify = functions.pubsub
+  .schedule("every 30 minutes")
+  .onRun(async () => {
+    const db = admin.firestore();
+    const usersSnap = await db.collection("users").get();
+    for (const doc of usersSnap.docs) {
+      const user = doc.data();
+      if (!user.defaultLocation) continue;
+      const { lat, lng, city } = user.defaultLocation;
+      const url = `https://www.airnowapi.org/aq/observation/latLong/current/?latitude=${lat}&longitude=${lng}&format=application/json&distance=25&API_KEY=${AIRNOW_KEY}`;
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const json = await res.json();
+      const reading = json?.[0];
+      if (!reading) continue;
+      const aqi = reading.AQI;
+      const threshold = user.thresholdAqi ?? 100;
+      if (aqi >= threshold) {
+        const tokensSnap = await db.collection("users").doc(doc.id).collection("tokens").get();
+        const tokens = tokensSnap.docs.map(d => d.id);
+        if (tokens.length) {
+          await admin.messaging().sendMulticast({
+            tokens,
+            notification: {
+              title: `AQI Alert: ${aqi} in ${city}`,
+              body: `Air is ${reading.Category.Name}. Limit outdoor activity.`,
+            },
+            data: { aqi: String(aqi), city: city || "" }
+          });
+        }
+      }
+    }
+    return null;
+  });
+
+export const sendTestNotification = functions.https.onCall(async (data, context) => {
+  if (!context.auth) throw new functions.https.HttpsError("unauthenticated", "Sign in");
+  const uid = context.auth.uid;
+  const db = admin.firestore();
+  const tokensSnap = await db.collection("users").doc(uid).collection("tokens").get();
+  const tokens = tokensSnap.docs.map(d => d.id);
+  if (!tokens.length) return { sent: 0 };
+  const resp = await admin.messaging().sendMulticast({
+    tokens,
+    notification: { title: "Breezi Test", body: "Notifications are working!" }
+  });
+  return { sent: resp.successCount };
+});
+
+Mobile Notification Setup
+
+Register FCM token and store under users/{uid}/tokens/{tokenId} (doc ID = token string).
+
+Handle background & terminated message taps to deep-link into Alerts/Home.
+
+External APIs
+
+AirNow (preferred, free official)
+
+Current by lat/lng:
+https://www.airnowapi.org/aq/observation/latLong/current/?latitude={lat}&longitude={lng}&format=application/json&distance=25&API_KEY={KEY}
+
+Forecast by lat/lng:
+.../forecast/latLong/?latitude={lat}&longitude={lng}&format=application/json&API_KEY={KEY}
+IQAir (optional for pollutant details/pollen): document service wrapper & add rate-limit/backoff.
+
+Features & Screens (implement all)
+Auth
+
+Email/password sign in + register; create users/{uid} with defaults on first login.
+
+Onboarding
+
+Slides: Welcome, How Breezi helps, Privacy.
+
+Permissions: Location, Notifications.
+
+Quick setup: nickname, threshold preset (80/100/custom slider).
+
+Home (AQI Dashboard)
+
+Current AQI card (big number, EPA color, label, dominant pollutant), last updated.
+
+Mini forecast (next 24–48h).
+
+Weather snippet (temp/humidity/wind) from AQI API if available.
+
+Quick actions: Log Symptom, Set Alert, Open Map.
+
+Pull-to-refresh; offline snackbar + cached last reading.
+
+Log Symptoms
+
+Form: datetime(now), severity (none/mild/moderate/severe), symptoms (cough/wheeze/tightness), inhalerUsed (toggle + puffs), triggers (exercise/smoke/pollen/cold), notes.
+
+Auto-attach current AQI, pollutant, pollenIndex, city.
+
+Save to logs/{uid}/entries/{entryId}.
+
+History & Insights
+
+Filters: date range, severity, triggers.
+
+List of entries with edit/delete.
+
+Charts:
+
+Severity vs date (line)
+
+Entries vs AQI buckets (bar)
+
+Inhaler use frequency (pie/bar)
+
+Export CSV (generate from query).
+
+Alerts
+
+List user rules; add/edit bottom sheet: threshold slider (50–200), categories (pm25/ozone), locations (chips), schedule (morning/evening/both), forecastLeadDays (0–1), enabled.
+
+“Send test notification” button calls function.
+
+Map
+
+Map centered on user; AQI heat/markers; search city/ZIP.
+
+Station bottom sheet: site, AQI, pollutant, trend; “Set as default location.”
+
+Settings
+
+Profile (nickname/avatar), Location (GPS or ZIP/city), Units (°F/°C).
+
+Notifications (enable, daily reminder time, DND hours).
+
+Accessibility (text size slider, color-blind safe palette, dark mode).
+
+Data & privacy (download logs CSV, delete account).
+
+About/Feedback.
+
+Optional (scaffold, can be TODO)
+
+Badges & Streaks page with basic logic hooks.
+
+Learn page (AQI guide, tips placeholders).
+
+Family profiles skeleton (childId field in logs).
+
+Theming & Accessibility
+
+Sky-blue primary; AQI status chips use EPA colors; high contrast text; large tap targets; screen reader labels; support text scaling; dark mode.
+
+Key Services (implement fully)
+
+AqiService: fetch current + forecast; map to AqiReading; cache; backoff.
+
+PollenService: placeholder with future integration.
+
+LocationService: get GPS permission & position; geocode to city/zip.
+
+NotificationService: init FCM, request permissions, register token doc, schedule local reminders.
+
+AuthService: email/pass; signOut; deleteAccount (and Firestore cleanup helper).
+
+FirestoreService: generic helpers (add/update/query Logs/Alerts/Users).
+
+CacheService: shared_prefs for last AQI + timestamp.
+
+State (Riverpod)
+
+Providers for auth state, user profile, current location, AQI reading, forecast list, logs query (with filters), alert rules list, settings.
+
+Models (json_serializable)
+
+UserProfile {displayName,email,defaultLocation{city,zip,lat,lng},thresholdAqi,units,darkMode,a11yTextScale}
+
+LogEntry {id,timestamp,severity,symptoms[],inhalerUsed,puffs,triggers[],note,aqi,pollutant,pollenIndex,city,zip}
+
+AlertRule {id,threshold,categories[],locations[],schedule,enabled,forecastLeadDays}
+
+AqiReading {aqi,category,pollutant,city,lat,lng,observedAt}
+
+PollenReading {index,level,topAllergens[],observedAt}
+
+Acceptance Criteria (must pass)
+
+Auth: Can register, sign in, sign out; users/{uid} created with defaults.
+
+Home: Shows current AQI (number + color + label) for GPS or default location; updates via pull-to-refresh; caches last value; shows mini-forecast if available.
+
+Logging: Can save a log with attached AQI; appears in History; can edit/delete.
+
+Charts: Render from Firestore query and update when filters change.
+
+Alerts: Can add a rule; Cloud Function sends push when AQI >= threshold; “Test” button works.
+
+Map: Search by city/ZIP; tap marker to see station sheet; set as default.
+
+Settings: Toggles persist in Firestore and reflect in app (units, dark mode, text scale).
+
+Offline: If no network, app shows last cached AQI and non-blocking error.
+
+Security: Firestore rules block cross-user access (write unit test or manual verification).
+
+Build: App compiles for iOS/Android; background notification handler registered.
+
+Testing (create basic tests)
+
+Unit: parse AQI JSON → AqiReading; bucket AQI into categories; log validation.
+
+Widget: Home renders AQI card from mocked provider; Log form save updates History list.
+
+Integration: Simulate alert rule + mocked server push → notification handler invoked (where possible).
+
+Developer Notes
+
+Add README with setup: Firebase config (iOS/Android), running with --dart-define, Functions deploy (firebase functions:config:set airnow.key=...), enabling APNs for iOS.
+
+Keep code well-commented; separate concerns; prefer providers over global singletons.
+
+Where API quotas apply, implement minimal caching and exponential backoff.
+
+Provide TODOs for stretch features (AI risk scoring, pollen integration, badges).
