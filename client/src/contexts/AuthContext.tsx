@@ -32,10 +32,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(firebaseUser);
       
       if (firebaseUser) {
-        // Fetch user profile from Firestore
-        const profileDoc = await getDoc(doc(db, "users", firebaseUser.uid));
-        if (profileDoc.exists()) {
-          setUserProfile(profileDoc.data() as UserProfile);
+        try {
+          // Fetch user profile from Firestore
+          const profileDoc = await getDoc(doc(db, "users", firebaseUser.uid));
+          if (profileDoc.exists()) {
+            setUserProfile(profileDoc.data() as UserProfile);
+          } else {
+            console.warn("User profile not found in Firestore for uid:", firebaseUser.uid);
+            // Create a default profile if it doesn't exist
+            const defaultProfile: UserProfile = {
+              uid: firebaseUser.uid,
+              email: firebaseUser.email || "",
+              displayName: firebaseUser.displayName || "User",
+              thresholdAqi: 100,
+              units: "F",
+              darkMode: false,
+              a11yTextScale: 1.0,
+              createdAt: new Date(),
+            };
+            await setDoc(doc(db, "users", firebaseUser.uid), defaultProfile);
+            setUserProfile(defaultProfile);
+          }
+        } catch (error) {
+          console.error("Firestore error loading user profile:", error);
+          // Still allow user to be logged in even if Firestore fails
+          setUserProfile({
+            uid: firebaseUser.uid,
+            email: firebaseUser.email || "",
+            displayName: firebaseUser.displayName || "User",
+            thresholdAqi: 100,
+            units: "F",
+            darkMode: false,
+            a11yTextScale: 1.0,
+            createdAt: new Date(),
+          });
         }
       } else {
         setUserProfile(null);
@@ -62,7 +92,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date(),
     };
     
-    await setDoc(doc(db, "users", userCredential.user.uid), profile);
+    try {
+      await setDoc(doc(db, "users", userCredential.user.uid), profile);
+    } catch (error) {
+      console.error("Firestore error creating user profile:", error);
+      // Continue even if Firestore write fails
+    }
     setUserProfile(profile);
   };
 
@@ -79,7 +114,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!user) throw new Error("No user logged in");
     
     const updatedProfile = { ...userProfile, ...updates } as UserProfile;
-    await setDoc(doc(db, "users", user.uid), updatedProfile, { merge: true });
+    try {
+      await setDoc(doc(db, "users", user.uid), updatedProfile, { merge: true });
+    } catch (error) {
+      console.error("Firestore error updating user profile:", error);
+      // Continue with local update even if Firestore write fails
+    }
     setUserProfile(updatedProfile);
   };
 

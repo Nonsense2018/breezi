@@ -18,20 +18,20 @@ export default function BottomNav() {
         {navItems.map(({ path, icon: Icon, label }) => {
           const isActive = location === path;
           return (
-            <Link key={path} href={path}>
-              <a
-                data-testid={`nav-${label.toLowerCase()}`}
-                className={`flex flex-col items-center justify-center gap-1 px-4 py-2 transition-colors ${
-                  isActive
-                    ? "text-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Icon className={`w-6 h-6 ${isActive ? "fill-current" : ""}`} />
-                <span className={`text-xs ${isActive ? "font-medium" : ""}`}>
-                  {label}
-                </span>
-              </a>
+            <Link
+              key={path}
+              href={path}
+              data-testid={`nav-${label.toLowerCase()}`}
+              className={`flex flex-col items-center justify-center gap-1 px-4 py-2 transition-colors ${
+                isActive
+                  ? "text-primary"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Icon className={`w-6 h-6 ${isActive ? "fill-current" : ""}`} />
+              <span className={`text-xs ${isActive ? "font-medium" : ""}`}>
+                {label}
+              </span>
             </Link>
           );
         })}
