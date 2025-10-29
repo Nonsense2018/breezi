@@ -6,7 +6,7 @@ import AqiCard from "@/components/home/AqiCard";
 import ForecastStrip from "@/components/home/ForecastStrip";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
-import { useCurrentAqi } from "@/hooks/useAqi";
+import { useCurrentAqi, useAqiForecast } from "@/hooks/useAqi";
 import { PlusCircle, Bell, Map as MapIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -18,6 +18,11 @@ export default function Home() {
   const [userLng, setUserLng] = useState<number>();
   
   const { data: aqiData, isLoading, refetch } = useCurrentAqi(
+    userProfile?.defaultLocation?.lat || userLat,
+    userProfile?.defaultLocation?.lng || userLng
+  );
+  
+  const { data: forecastData } = useAqiForecast(
     userProfile?.defaultLocation?.lat || userLat,
     userProfile?.defaultLocation?.lng || userLng
   );
@@ -108,8 +113,10 @@ export default function Home() {
           />
         ) : null}
 
-        {/* Forecast - Placeholder for now */}
-        {/* <ForecastStrip forecasts={[]} /> */}
+        {/* Forecast */}
+        {forecastData && forecastData.length > 0 && (
+          <ForecastStrip forecasts={forecastData} />
+        )}
 
         {/* Quick Actions */}
         <div className="space-y-3">
