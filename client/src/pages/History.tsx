@@ -1,0 +1,244 @@
+import TopBar from "@/components/layout/TopBar";
+import BottomNav from "@/components/layout/BottomNav";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useLogs } from "@/hooks/useLogs";
+import { Download, Calendar, Filter } from "lucide-react";
+import { format } from "date-fns";
+import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+
+export default function History() {
+  const { logs, loading } = useLogs();
+
+  const severityColors = {
+    none: "#22c55e",
+    mild: "#eab308",
+    moderate: "#f97316",
+    severe: "#ef4444",
+  };
+
+  // Chart data calculations
+  const severityData = logs.reduce((acc, log) => {
+    const date = format(new Date(log.timestamp), "MMM d");
+    const existing = acc.find(item => item.date === date);
+    const severityValue = { none: 0, mild: 1, moderate: 2, severe: 3 }[log.severity];
+    
+    if (existing) {
+      existing.count++;
+      existing.avgSeverity = (existing.avgSeverity * (existing.count - 1) + severityValue) / existing.count;
+    } else {
+      acc.push({ date, avgSeverity: severityValue, count: 1 });
+    }
+    return acc;
+  }, [] as Array<{ date: string; avgSeverity: number; count: number }>);
+
+  const aqiBucketData = logs.reduce((acc, log) => {
+    if (!log.aqi) return acc;
+    const bucket = Math.floor(log.aqi / 50) * 50;
+    const key = `${bucket}-${bucket + 49}`;
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {} as Record<string, number>);
+
+  const aqiChartData = Object.entries(aqiBucketData).map(([range, count]) => ({
+    range,
+    count,
+  }));
+
+  const inhalerData = [
+    { name: "Used", value: logs.filter(log => log.inhalerUsed).length },
+    { name: "Not Used", value: logs.filter(log => !log.inhalerUsed).length },
+  ];
+
+  const COLORS = ['#3b82f6', '#94a3b8'];
+
+  const downloadCSV = () => {
+    const headers = ["Date", "Severity", "Symptoms", "Inhaler Used", "Puffs", "Triggers", "AQI", "Notes"];
+    const rows = logs.map(log => [
+      format(new Date(log.timestamp), "yyyy-MM-dd HH:mm"),
+      log.severity,
+      log.symptoms.join("; "),
+      log.inhalerUsed ? "Yes" : "No",
+      log.puffs || "",
+      log.triggers.join("; "),
+      log.aqi || "",
+      log.note || "",
+    ]);
+
+    const csv = [headers, ...rows].map(row => row.join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `breezi-logs-${format(new Date(), "yyyy-MM-dd")}.csv`;
+    a.click();
+  };
+
+  return (
+    <div className="min-h-screen bg-background pb-20">
+      <TopBar title="History & Insights" showBack />
+
+      <div className="max-w-md mx-auto p-4 space-y-6">
+        {/* Header Actions */}
+        <div className="flex gap-3">
+          <Button variant="outline" className="flex-1" data-testid="button-filter">
+            <Filter className="w-4 h-4 mr-2" />
+            Filter
+          </Button>
+          <Button variant="outline" className="flex-1" onClick={downloadCSV} data-testid="button-export">
+            <Download className="w-4 h-4 mr-2" />
+            Export CSV
+          </Button>
+        </div>
+
+        {/* Charts */}
+        <Tabs defaultValue="severity" className="w-full">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="severity">Severity</TabsTrigger>
+            <TabsTrigger value="aqi">AQI</TabsTrigger>
+            <TabsTrigger value="inhaler">Inhaler</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="severity" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Severity Over Time</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {severityData.length > 0 ? (
+                  <ResponsiveContainer width="100%" height={200}>
+                    <LineChart data={severityData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                      <XAxis dataKey="date" tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" />
+                      <YAxis domain={[0, 3]} tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" />
+                      <Tooltip />
+                      <Line type="monotone" dataKey="avgSeverity" stroke="hsl(var(--primary))" strokeWidth={2} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-48 flex items-center justify-center text-muted-foreground">
+                    No data available
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="aqi" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Logs by AQI Range</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {aqiChartData.length > 0 ? (
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={aqiChartData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                      <XAxis dataKey="range" tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" />
+                      <YAxis tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" />
+                      <Tooltip />
+                      <Bar dataKey="count" fill="hsl(var(--primary))" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-48 flex items-center justify-center text-muted-foreground">
+                    No data available
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="inhaler" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Inhaler Usage</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {inhalerData.some(d => d.value > 0) ? (
+                  <ResponsiveContainer width="100%" height={200}>
+                    <PieChart>
+                      <Pie
+                        data={inhalerData}
+                        cx="50%"
+                        cy="50%"
+                        labelLine={false}
+                        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                        outerRadius={80}
+                        fill="#8884d8"
+                        dataKey="value"
+                      >
+                        {inhalerData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                    </PieChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-48 flex items-center justify-center text-muted-foreground">
+                    No data available
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+
+        {/* Log Entries */}
+        <div className="space-y-3">
+          <h3 className="text-sm font-medium text-foreground px-1">Recent Entries</h3>
+          {loading ? (
+            <Card className="h-32 animate-pulse bg-muted" />
+          ) : logs.length > 0 ? (
+            logs.slice(0, 10).map((log) => (
+              <Card key={log.id} className="p-4" data-testid={`log-entry-${log.id}`}>
+                <div className="flex items-start justify-between mb-3">
+                  <Badge
+                    style={{
+                      backgroundColor: severityColors[log.severity],
+                      color: "white",
+                    }}
+                  >
+                    {log.severity}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">
+                    {format(new Date(log.timestamp), "MMM d, h:mm a")}
+                  </span>
+                </div>
+
+                {log.symptoms.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-2">
+                    {log.symptoms.map((symptom) => (
+                      <Badge key={symptom} variant="outline" className="text-xs capitalize">
+                        {symptom}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                  {log.aqi && <span>AQI: {log.aqi}</span>}
+                  {log.inhalerUsed && <span>Inhaler: {log.puffs || 0} puffs</span>}
+                </div>
+
+                {log.note && (
+                  <p className="mt-2 text-sm text-muted-foreground">{log.note}</p>
+                )}
+              </Card>
+            ))
+          ) : (
+            <Card className="p-8 text-center">
+              <Calendar className="w-12 h-12 mx-auto mb-3 text-muted-foreground opacity-40" />
+              <p className="text-muted-foreground">No logs yet. Start tracking your symptoms!</p>
+            </Card>
+          )}
+        </div>
+      </div>
+
+      <BottomNav />
+    </div>
+  );
+}
