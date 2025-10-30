@@ -281,7 +281,13 @@ export default function History() {
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" data-testid={`button-log-menu-${log.id}`}>
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        aria-label="Log entry actions"
+                        title="Log entry actions"
+                        data-testid={`button-log-menu-${log.id}`}
+                      >
                         <MoreVertical className="w-4 h-4" />
                       </Button>
                     </DropdownMenuTrigger>
