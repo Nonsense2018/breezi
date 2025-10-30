@@ -17,6 +17,23 @@ export function useLogs() {
       return;
     }
 
+    // Load from localStorage first
+    const localLogs = localStorage.getItem(`logs_${user.uid}`);
+    if (localLogs) {
+      try {
+        const parsed = JSON.parse(localLogs);
+        const logsWithDates = parsed.map((log: any) => ({
+          ...log,
+          timestamp: new Date(log.timestamp),
+        }));
+        setLogs(logsWithDates);
+        setLoading(false);
+      } catch (e) {
+        console.error("Error parsing local logs:", e);
+      }
+    }
+
+    // Try to sync with Firestore
     const logsRef = collection(db, "logs", user.uid, "entries");
     const q = query(logsRef, orderBy("timestamp", "desc"));
 
@@ -31,10 +48,15 @@ export function useLogs() {
             timestamp: data.timestamp?.toDate() || new Date(),
           } as LogEntry;
         });
-        setLogs(logsData);
+        
+        if (logsData.length > 0) {
+          setLogs(logsData);
+          localStorage.setItem(`logs_${user.uid}`, JSON.stringify(logsData));
+        }
         setLoading(false);
       },
       (err) => {
+        console.warn("Firestore sync failed, using local data:", err);
         setError(err as Error);
         setLoading(false);
       }
@@ -46,13 +68,30 @@ export function useLogs() {
   const addLog = async (logEntry: InsertLogEntry) => {
     if (!user) throw new Error("Not authenticated");
 
-    const logsRef = collection(db, "logs", user.uid, "entries");
-    const docData = {
+    const newLog = {
       ...logEntry,
-      timestamp: Timestamp.fromDate(logEntry.timestamp),
+      id: `local_${Date.now()}_${Math.random()}`,
     };
 
-    await addDoc(logsRef, docData);
+    // Save to localStorage immediately
+    const localLogs = JSON.parse(localStorage.getItem(`logs_${user.uid}`) || '[]');
+    localLogs.unshift(newLog);
+    localStorage.setItem(`logs_${user.uid}`, JSON.stringify(localLogs));
+
+    // Update local state
+    setLogs(prev => [newLog as LogEntry, ...prev]);
+
+    // Try Firestore in background
+    try {
+      const logsRef = collection(db, "logs", user.uid, "entries");
+      const docData = {
+        ...logEntry,
+        timestamp: Timestamp.fromDate(logEntry.timestamp),
+      };
+      await addDoc(logsRef, docData);
+    } catch (error) {
+      console.warn("Firestore save failed, log saved locally:", error);
+    }
   };
 
   const updateLog = async (logId: string, updates: Partial<InsertLogEntry>) => {
@@ -71,8 +110,21 @@ export function useLogs() {
   const deleteLog = async (logId: string) => {
     if (!user) throw new Error("Not authenticated");
 
-    const logRef = doc(db, "logs", user.uid, "entries", logId);
-    await deleteDoc(logRef);
+    // Delete from localStorage
+    const localLogs = JSON.parse(localStorage.getItem(`logs_${user.uid}`) || '[]');
+    const filtered = localLogs.filter((log: any) => log.id !== logId);
+    localStorage.setItem(`logs_${user.uid}`, JSON.stringify(filtered));
+
+    // Update local state
+    setLogs(prev => prev.filter(log => log.id !== logId));
+
+    // Try Firestore
+    try {
+      const logRef = doc(db, "logs", user.uid, "entries", logId);
+      await deleteDoc(logRef);
+    } catch (error) {
+      console.warn("Firestore delete failed, deleted locally:", error);
+    }
   };
 
   return {

@@ -33,13 +33,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       
       if (firebaseUser) {
         try {
-          // Fetch user profile from Firestore
+          // Try localStorage first for instant load
+          const cachedProfile = localStorage.getItem(`profile_${firebaseUser.uid}`);
+          if (cachedProfile) {
+            const parsed = JSON.parse(cachedProfile);
+            setUserProfile({
+              ...parsed,
+              createdAt: parsed.createdAt ? new Date(parsed.createdAt) : new Date(),
+            });
+          }
+
+          // Then try Firestore
           const profileDoc = await getDoc(doc(db, "users", firebaseUser.uid));
           if (profileDoc.exists()) {
-            setUserProfile(profileDoc.data() as UserProfile);
+            const firestoreProfile = profileDoc.data() as UserProfile;
+            setUserProfile(firestoreProfile);
+            localStorage.setItem(`profile_${firebaseUser.uid}`, JSON.stringify(firestoreProfile));
           } else {
-            console.warn("User profile not found in Firestore for uid:", firebaseUser.uid);
-            // Create a default profile if it doesn't exist
+            // Profile doesn't exist - create default
             const defaultProfile: UserProfile = {
               uid: firebaseUser.uid,
               email: firebaseUser.email || "",
@@ -50,22 +61,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               a11yTextScale: 1.0,
               createdAt: new Date(),
             };
-            await setDoc(doc(db, "users", firebaseUser.uid), defaultProfile);
+            
+            // Try to save to Firestore but don't fail if it doesn't work
+            try {
+              await setDoc(doc(db, "users", firebaseUser.uid), defaultProfile);
+            } catch (e) {
+              console.warn("Firestore save failed, using local storage:", e);
+            }
+            
+            // Always save to localStorage as backup
+            localStorage.setItem(`profile_${firebaseUser.uid}`, JSON.stringify(defaultProfile));
             setUserProfile(defaultProfile);
           }
         } catch (error) {
-          console.error("Firestore error loading user profile:", error);
-          // Still allow user to be logged in even if Firestore fails
-          setUserProfile({
-            uid: firebaseUser.uid,
-            email: firebaseUser.email || "",
-            displayName: firebaseUser.displayName || "User",
-            thresholdAqi: 100,
-            units: "F",
-            darkMode: false,
-            a11yTextScale: 1.0,
-            createdAt: new Date(),
-          });
+          console.error("Error loading user profile:", error);
+          // Fallback to localStorage or create new profile
+          const cachedProfile = localStorage.getItem(`profile_${firebaseUser.uid}`);
+          if (cachedProfile) {
+            const parsed = JSON.parse(cachedProfile);
+            setUserProfile({
+              ...parsed,
+              createdAt: parsed.createdAt ? new Date(parsed.createdAt) : new Date(),
+            });
+          } else {
+            const fallbackProfile: UserProfile = {
+              uid: firebaseUser.uid,
+              email: firebaseUser.email || "",
+              displayName: firebaseUser.displayName || "User",
+              thresholdAqi: 100,
+              units: "F",
+              darkMode: false,
+              a11yTextScale: 1.0,
+              createdAt: new Date(),
+            };
+            localStorage.setItem(`profile_${firebaseUser.uid}`, JSON.stringify(fallbackProfile));
+            setUserProfile(fallbackProfile);
+          }
         }
       } else {
         setUserProfile(null);
@@ -80,7 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signUp = async (email: string, password: string, displayName: string) => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
     
-    // Create user profile in Firestore
+    // Create user profile
     const profile: UserProfile = {
       uid: userCredential.user.uid,
       email,
@@ -92,12 +123,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date(),
     };
     
+    // Save to localStorage immediately
+    localStorage.setItem(`profile_${userCredential.user.uid}`, JSON.stringify(profile));
+    
+    // Try Firestore but don't fail if it doesn't work
     try {
       await setDoc(doc(db, "users", userCredential.user.uid), profile);
     } catch (error) {
-      console.error("Firestore error creating user profile:", error);
-      // Continue even if Firestore write fails
+      console.warn("Firestore save failed, profile saved locally:", error);
     }
+    
     setUserProfile(profile);
   };
 
@@ -114,12 +149,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!user) throw new Error("No user logged in");
     
     const updatedProfile = { ...userProfile, ...updates } as UserProfile;
+    
+    // Save to localStorage immediately
+    localStorage.setItem(`profile_${user.uid}`, JSON.stringify(updatedProfile));
+    
+    // Try Firestore but don't fail if it doesn't work
     try {
       await setDoc(doc(db, "users", user.uid), updatedProfile, { merge: true });
     } catch (error) {
-      console.error("Firestore error updating user profile:", error);
-      // Continue with local update even if Firestore write fails
+      console.warn("Firestore update failed, saved locally:", error);
     }
+    
     setUserProfile(updatedProfile);
   };
 
