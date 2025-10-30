@@ -8,28 +8,40 @@ Breezi is a Progressive Web App (PWA) designed to help students manage asthma th
 
 ## Recent Updates (October 2025)
 
-**Latest Changes (AQI Service Enhancement - October 30, 2025):**
-1. **AQI Service with Advanced Caching** - Implemented robust AQI data fetching service:
-   - **Primary Storage**: IndexedDB with 30-minute TTL for persistent caching
-   - **Fallback Storage**: localStorage for environments where IndexedDB is unavailable
-   - **Cache Strategy**: Only falls back to localStorage on actual errors (not cache misses)
-   - **Version Control**: Cache versioning prevents stale data from incompatible schemas
-2. **Exponential Backoff Retry Logic** - axios-retry configured for AQI API calls:
-   - **Retry Count**: 3 attempts with custom delays
-   - **Backoff Delays**: 1000ms, 2000ms, 4000ms (exact exponential backoff)
-   - **Retry Conditions**: Network errors and 5xx server errors
-   - **Logging**: Console logging for each retry attempt
-3. **EPA-Standard Category Mapping** - Accurate AQI categorization:
-   - Good (0-50), Moderate (51-100), Unhealthy for Sensitive Groups (101-150)
-   - Unhealthy (151-200), Very Unhealthy (201-300), Hazardous (301-500)
-   - Color-coded visualization matching EPA standards
-4. **Offline Detection** - Graceful degradation when network unavailable:
-   - Detects offline state via `navigator.onLine`
-   - Serves stale cache with timestamp warnings
-   - Visual indicators for cached/offline data
-5. **Comprehensive Unit Tests** - 14 passing tests for category mapping:
-   - Boundary testing for all EPA categories
-   - User-specified test cases (0→Good, 55→Moderate, 120→USG, 180→Unhealthy)
+**Latest Changes (Location Permission System - October 30, 2025):**
+1. **GPS Permission Flow with Fallback** - Complete location handling:
+   - **Primary**: Request GPS permission → Reverse geocode to city/ZIP
+   - **Fallback**: On any GPS error (denied/timeout/unavailable) → Show ZIP prompt dialog
+   - **Privacy-First**: No PII stored (only city, lat/lng, optional ZIP to Firestore)
+2. **LocationService Implementation** (`client/src/lib/locationService.ts`):
+   - Native fetch API (no axios dependency) for browser compatibility
+   - No forbidden headers (removed User-Agent/referer for browser compliance)
+   - OpenStreetMap Nominatim for reverse geocoding and ZIP geocoding
+   - Proper error handling with user-friendly messages
+   - 10 passing unit tests covering validation and error scenarios
+3. **LocationPrompt Dialog Component** (`client/src/components/home/LocationPrompt.tsx`):
+   - Material Design dialog for ZIP code entry
+   - 5-digit US ZIP validation with real-time error feedback
+   - Loading states during geocoding
+   - Cancellable with full state reset
+4. **Home.tsx Integration**:
+   - Automatic GPS request on mount (if no default location)
+   - ZIP prompt shown for all geolocation failures
+   - Firestore save errors handled gracefully (local fallback)
+   - Toast notifications for all states (success/error/fallback)
+   - Dialog state properly reset on cancel/success
+5. **Error Handling Strategy**:
+   - GPS_DENIED → "Location permission denied" toast + ZIP prompt
+   - POSITION_UNAVAILABLE/TIMEOUT → "Unable to get location" toast + ZIP prompt
+   - Geolocation not supported → "Location not available" toast + ZIP prompt
+   - Firestore save failure → "Location saved locally" (app continues working)
+
+**Previous Changes (AQI Service Enhancement - October 30, 2025):**
+1. AQI Service with IndexedDB/localStorage caching (30-min TTL)
+2. Exponential backoff retry logic (1s/2s/4s delays)
+3. EPA-standard category mapping (6 levels: Good to Hazardous)
+4. Offline detection with stale cache serving
+5. 14 passing unit tests for category mapping
 
 **Previous Changes (Debug Session):**
 1. **Configuration Validation System** - Added comprehensive config validation:
