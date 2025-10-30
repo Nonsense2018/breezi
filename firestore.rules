@@ -30,10 +30,17 @@ service cloud.firestore {
     // Validate alert rule data structure
     function isValidAlertRule() {
       let data = request.resource.data;
-      return data.keys().hasAll(['threshold', 'enabled']) &&
-             data.threshold is number &&
-             data.threshold >= 0 && data.threshold <= 500 &&
-             data.enabled is bool;
+      return data.threshold is number &&
+             data.threshold >= 50 && data.threshold <= 200 &&
+             data.enabled is bool &&
+             data.categories is list &&
+             data.categories.size() > 0 &&
+             data.locations is list &&
+             data.locations.size() > 0 &&
+             data.schedule is string &&
+             data.schedule in ['morning', 'evening', 'both'] &&
+             data.forecastLeadDays is number &&
+             data.forecastLeadDays >= 0 && data.forecastLeadDays <= 3;
     }
 
     // User profiles - users can only read/write their own
