@@ -8,7 +8,30 @@ Breezi is a Progressive Web App (PWA) designed to help students manage asthma th
 
 ## Recent Updates (October 2025)
 
-**Latest Changes (Debug Session):**
+**Latest Changes (AQI Service Enhancement - October 30, 2025):**
+1. **AQI Service with Advanced Caching** - Implemented robust AQI data fetching service:
+   - **Primary Storage**: IndexedDB with 30-minute TTL for persistent caching
+   - **Fallback Storage**: localStorage for environments where IndexedDB is unavailable
+   - **Cache Strategy**: Only falls back to localStorage on actual errors (not cache misses)
+   - **Version Control**: Cache versioning prevents stale data from incompatible schemas
+2. **Exponential Backoff Retry Logic** - axios-retry configured for AQI API calls:
+   - **Retry Count**: 3 attempts with custom delays
+   - **Backoff Delays**: 1000ms, 2000ms, 4000ms (exact exponential backoff)
+   - **Retry Conditions**: Network errors and 5xx server errors
+   - **Logging**: Console logging for each retry attempt
+3. **EPA-Standard Category Mapping** - Accurate AQI categorization:
+   - Good (0-50), Moderate (51-100), Unhealthy for Sensitive Groups (101-150)
+   - Unhealthy (151-200), Very Unhealthy (201-300), Hazardous (301-500)
+   - Color-coded visualization matching EPA standards
+4. **Offline Detection** - Graceful degradation when network unavailable:
+   - Detects offline state via `navigator.onLine`
+   - Serves stale cache with timestamp warnings
+   - Visual indicators for cached/offline data
+5. **Comprehensive Unit Tests** - 14 passing tests for category mapping:
+   - Boundary testing for all EPA categories
+   - User-specified test cases (0→Good, 55→Moderate, 120→USG, 180→Unhealthy)
+
+**Previous Changes (Debug Session):**
 1. **Configuration Validation System** - Added comprehensive config validation:
    - Client-side: `client/src/lib/config.ts` validates all environment variables
    - Server-side: `server/config.ts` validates server configuration
