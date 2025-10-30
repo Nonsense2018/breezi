@@ -27,10 +27,11 @@ import { analyzeRisk } from "@/lib/riskAnalysis";
 import { useCurrentAqi } from "@/hooks/useAqi";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { FilterDialog, type LogFilters } from "@/components/history/FilterDialog";
 import { Download, Calendar, Filter, MoreVertical, Trash2 } from "lucide-react";
-import { format } from "date-fns";
+import { format, isAfter, isBefore, startOfDay, endOfDay } from "date-fns";
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 
 export default function History() {
   const { logs, loading, deleteLog } = useLogs();
@@ -38,13 +39,54 @@ export default function History() {
   const { toast } = useToast();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [logToDelete, setLogToDelete] = useState<string | null>(null);
+  const [filterDialogOpen, setFilterDialogOpen] = useState(false);
+  const [filters, setFilters] = useState<LogFilters>({
+    dateFrom: null,
+    dateTo: null,
+    severities: [],
+    triggers: [],
+  });
   
   const { data: aqiData } = useCurrentAqi(
     userProfile?.defaultLocation?.lat,
     userProfile?.defaultLocation?.lng
   );
+
+  // Apply filters to logs
+  const filteredLogs = useMemo(() => {
+    return logs.filter((log) => {
+      // Date filter
+      if (filters.dateFrom && isBefore(new Date(log.timestamp), startOfDay(filters.dateFrom))) {
+        return false;
+      }
+      if (filters.dateTo && isAfter(new Date(log.timestamp), endOfDay(filters.dateTo))) {
+        return false;
+      }
+
+      // Severity filter
+      if (filters.severities.length > 0 && !filters.severities.includes(log.severity)) {
+        return false;
+      }
+
+      // Trigger filter
+      if (filters.triggers.length > 0) {
+        const hasMatchingTrigger = filters.triggers.some((trigger) => 
+          log.triggers.includes(trigger as "exercise" | "smoke" | "pollen" | "cold" | "dust" | "pet")
+        );
+        if (!hasMatchingTrigger) return false;
+      }
+
+      return true;
+    });
+  }, [logs, filters]);
   
-  const riskAnalysis = analyzeRisk(logs, aqiData?.aqi);
+  const riskAnalysis = analyzeRisk(filteredLogs, aqiData?.aqi);
+
+  const hasActiveFilters = 
+    filters.dateFrom !== null ||
+    filters.dateTo !== null ||
+    filters.severities.length > 0 ||
+    filters.triggers.length > 0;
 
   const handleDeleteClick = (logId: string) => {
     setLogToDelete(logId);
@@ -79,8 +121,8 @@ export default function History() {
     severe: "#ef4444",
   };
 
-  // Chart data calculations
-  const severityData = logs.reduce((acc, log) => {
+  // Chart data calculations (using filtered logs)
+  const severityData = filteredLogs.reduce((acc, log) => {
     const date = format(new Date(log.timestamp), "MMM d");
     const existing = acc.find(item => item.date === date);
     const severityValue = { none: 0, mild: 1, moderate: 2, severe: 3 }[log.severity];
@@ -94,7 +136,7 @@ export default function History() {
     return acc;
   }, [] as Array<{ date: string; avgSeverity: number; count: number }>);
 
-  const aqiBucketData = logs.reduce((acc, log) => {
+  const aqiBucketData = filteredLogs.reduce((acc, log) => {
     if (!log.aqi) return acc;
     const bucket = Math.floor(log.aqi / 50) * 50;
     const key = `${bucket}-${bucket + 49}`;
@@ -108,15 +150,15 @@ export default function History() {
   }));
 
   const inhalerData = [
-    { name: "Used", value: logs.filter(log => log.inhalerUsed).length },
-    { name: "Not Used", value: logs.filter(log => !log.inhalerUsed).length },
+    { name: "Used", value: filteredLogs.filter(log => log.inhalerUsed).length },
+    { name: "Not Used", value: filteredLogs.filter(log => !log.inhalerUsed).length },
   ];
 
   const COLORS = ['#3b82f6', '#94a3b8'];
 
   const downloadCSV = () => {
     const headers = ["Date", "Severity", "Symptoms", "Inhaler Used", "Puffs", "Triggers", "AQI", "Notes"];
-    const rows = logs.map(log => [
+    const rows = filteredLogs.map(log => [
       format(new Date(log.timestamp), "yyyy-MM-dd HH:mm"),
       log.severity,
       log.symptoms.join("; "),
@@ -143,9 +185,14 @@ export default function History() {
       <div className="max-w-md mx-auto p-4 space-y-6">
         {/* Header Actions */}
         <div className="flex gap-3">
-          <Button variant="outline" className="flex-1" data-testid="button-filter">
+          <Button 
+            variant="outline" 
+            className="flex-1" 
+            onClick={() => setFilterDialogOpen(true)}
+            data-testid="button-filter"
+          >
             <Filter className="w-4 h-4 mr-2" />
-            Filter
+            {hasActiveFilters ? "Filters Active" : "Filter"}
           </Button>
           <Button variant="outline" className="flex-1" onClick={downloadCSV} data-testid="button-export">
             <Download className="w-4 h-4 mr-2" />
@@ -259,11 +306,13 @@ export default function History() {
 
         {/* Log Entries */}
         <div className="space-y-3">
-          <h3 className="text-sm font-medium text-foreground px-1">Recent Entries</h3>
+          <h3 className="text-sm font-medium text-foreground px-1">
+            {hasActiveFilters ? `Filtered Entries (${filteredLogs.length})` : "Recent Entries"}
+          </h3>
           {loading ? (
             <Card className="h-32 animate-pulse bg-muted" />
-          ) : logs.length > 0 ? (
-            logs.slice(0, 10).map((log) => (
+          ) : filteredLogs.length > 0 ? (
+            filteredLogs.slice(0, 10).map((log) => (
               <Card key={log.id} className="p-4" data-testid={`log-entry-${log.id}`}>
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-3 flex-1">
@@ -326,12 +375,34 @@ export default function History() {
             ))
           ) : (
             <Card className="p-8 text-center">
-              <Calendar className="w-12 h-12 mx-auto mb-3 text-muted-foreground opacity-40" />
-              <p className="text-muted-foreground">No logs yet. Start tracking your symptoms!</p>
+              <Filter className="w-12 h-12 mx-auto mb-3 text-muted-foreground opacity-40" />
+              <p className="text-muted-foreground mb-2">
+                {hasActiveFilters 
+                  ? "No logs match your filters" 
+                  : "No logs yet. Start tracking your symptoms!"}
+              </p>
+              {hasActiveFilters && (
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => setFilters({ dateFrom: null, dateTo: null, severities: [], triggers: [] })}
+                  data-testid="button-clear-filters"
+                >
+                  Clear Filters
+                </Button>
+              )}
             </Card>
           )}
         </div>
       </div>
+
+      <FilterDialog
+        open={filterDialogOpen}
+        onOpenChange={setFilterDialogOpen}
+        filters={filters}
+        onApply={setFilters}
+        onReset={() => setFilters({ dateFrom: null, dateTo: null, severities: [], triggers: [] })}
+      />
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>

@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import ConfigBanner from "@/components/ConfigBanner";
 import { printConfig } from "@/lib/config";
 import { useEffect } from "react";
+import { useToast } from "@/hooks/use-toast";
 
 // Pages
 import SignIn from "@/pages/SignIn";
@@ -95,10 +96,34 @@ function Router() {
 }
 
 export default function App() {
-  // Print configuration on first render
+  const { toast } = useToast();
+
+  // Print configuration and register service worker update listener
   useEffect(() => {
     printConfig();
-  }, []);
+
+    // Listen for service worker updates
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'SW_UPDATED') {
+          toast({
+            title: "Update available",
+            description: "A new version is available. Reload to update.",
+            action: (
+              <button
+                onClick={() => window.location.reload()}
+                className="px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-md hover-elevate"
+                data-testid="button-reload-update"
+              >
+                Reload
+              </button>
+            ),
+            duration: 10000,
+          });
+        }
+      });
+    }
+  }, [toast]);
 
   return (
     <QueryClientProvider client={queryClient}>
