@@ -1,5 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
+import { getToken } from "firebase/messaging";
+import { deleteUser } from "firebase/auth";
+import { doc, deleteDoc, collection, getDocs } from "firebase/firestore";
+import { messaging } from "@/lib/firebase";
+import { db, auth } from "@/lib/firebase";
 import TopBar from "@/components/layout/TopBar";
 import BottomNav from "@/components/layout/BottomNav";
 import { Card } from "@/components/ui/card";
@@ -7,17 +12,178 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
-import { User, MapPin, Bell, Accessibility, Shield, LogOut, Trash2 } from "lucide-react";
+import { useLogs } from "@/hooks/useLogs";
+import { User, MapPin, Bell, Accessibility, Shield, LogOut, Trash2, Download } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Settings() {
   const [, setLocation] = useLocation();
   const { user, userProfile, signOut, updateUserProfile } = useAuth();
+  const { logs } = useLogs();
   const { theme, toggleTheme } = useTheme();
   const { toast } = useToast();
   const [textScale, setTextScale] = useState(userProfile?.a11yTextScale || 1.0);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  // Check if push notifications are enabled
+  useEffect(() => {
+    if ('Notification' in window) {
+      setPushEnabled(Notification.permission === 'granted');
+    }
+  }, []);
+
+  const handlePushToggle = async (enabled: boolean) => {
+    if (enabled) {
+      try {
+        const permission = await Notification.requestPermission();
+        if (permission === 'granted' && messaging) {
+          const token = await getToken(messaging, {
+            vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY,
+          });
+          
+          if (token) {
+            await updateUserProfile({ fcmToken: token });
+            setPushEnabled(true);
+            toast({
+              title: "Notifications enabled",
+              description: "You'll receive push notifications for alerts.",
+            });
+          }
+        } else {
+          setPushEnabled(false);
+          toast({
+            title: "Permission denied",
+            description: "Please allow notifications in your browser settings.",
+            variant: "destructive",
+          });
+        }
+      } catch (error) {
+        console.error("FCM token error:", error);
+        setPushEnabled(false);
+        toast({
+          title: "Failed to enable notifications",
+          description: "Could not register for push notifications.",
+          variant: "destructive",
+        });
+      }
+    } else {
+      await updateUserProfile({ fcmToken: undefined });
+      setPushEnabled(false);
+      toast({
+        title: "Notifications disabled",
+        description: "You won't receive push notifications.",
+      });
+    }
+  };
+
+  const handleExportData = () => {
+    try {
+      const exportData = {
+        profile: {
+          displayName: userProfile?.displayName,
+          email: user?.email,
+          defaultLocation: userProfile?.defaultLocation,
+          units: userProfile?.units,
+          thresholdAqi: userProfile?.thresholdAqi,
+        },
+        logs: logs.map(log => ({
+          timestamp: log.timestamp.toISOString(),
+          severity: log.severity,
+          symptoms: log.symptoms,
+          triggers: log.triggers,
+          inhalerUsed: log.inhalerUsed,
+          puffs: log.puffs,
+          aqi: log.aqi,
+          pollutant: log.pollutant,
+          pollenIndex: log.pollenIndex,
+          city: log.city,
+          zip: log.zip,
+          note: log.note,
+        })),
+        exportDate: new Date().toISOString(),
+      };
+
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `breezi-data-${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      toast({
+        title: "Data exported",
+        description: `Downloaded ${logs.length} log entries.`,
+      });
+    } catch (error) {
+      toast({
+        title: "Export failed",
+        description: "Could not export your data.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!user) return;
+
+    setDeleting(true);
+    try {
+      // Delete all user data from Firestore
+      const userDocRef = doc(db, "users", user.uid);
+      
+      // Delete logs collection
+      const logsRef = collection(db, "logs", user.uid, "entries");
+      const logsSnapshot = await getDocs(logsRef);
+      await Promise.all(logsSnapshot.docs.map(doc => deleteDoc(doc.ref)));
+      
+      // Delete alerts collection
+      const alertsRef = collection(db, "alerts", user.uid, "rules");
+      const alertsSnapshot = await getDocs(alertsRef);
+      await Promise.all(alertsSnapshot.docs.map(doc => deleteDoc(doc.ref)));
+      
+      // Delete user profile
+      await deleteDoc(userDocRef);
+      
+      // Delete Firebase Auth account
+      if (auth.currentUser) {
+        await deleteUser(auth.currentUser);
+      }
+
+      toast({
+        title: "Account deleted",
+        description: "Your account and all data have been permanently deleted.",
+      });
+
+      setLocation("/signin");
+    } catch (error) {
+      console.error("Account deletion error:", error);
+      setDeleting(false);
+      toast({
+        title: "Deletion failed",
+        description: "Could not delete your account. Please try again or contact support.",
+        variant: "destructive",
+      });
+    }
+  };
 
   const handleSignOut = async () => {
     try {
@@ -150,7 +316,11 @@ export default function Settings() {
                     Receive AQI alerts
                   </div>
                 </div>
-                <Switch defaultChecked data-testid="switch-push-notifications" />
+                <Switch
+                  checked={pushEnabled}
+                  onCheckedChange={handlePushToggle}
+                  data-testid="switch-push-notifications"
+                />
               </div>
 
               <div className="flex items-center justify-between">
@@ -217,12 +387,19 @@ export default function Settings() {
             Data & Privacy
           </h3>
           <Card className="p-4 space-y-3">
-            <Button variant="outline" className="w-full justify-start" data-testid="button-export-data">
+            <Button
+              variant="outline"
+              className="w-full justify-start"
+              onClick={handleExportData}
+              data-testid="button-export-data"
+            >
+              <Download className="w-4 h-4 mr-2" />
               Download My Data
             </Button>
             <Button
               variant="outline"
               className="w-full justify-start text-destructive hover:text-destructive"
+              onClick={() => setDeleteDialogOpen(true)}
               data-testid="button-delete-account"
             >
               <Trash2 className="w-4 h-4 mr-2" />
@@ -247,6 +424,30 @@ export default function Settings() {
           Breezi v1.0.0
         </div>
       </div>
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete your account, all symptom logs, alert rules, and personal data from our servers.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting} data-testid="button-cancel-delete-account">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteAccount}
+              disabled={deleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete-account"
+            >
+              {deleting ? "Deleting..." : "Delete Account"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <BottomNav />
     </div>

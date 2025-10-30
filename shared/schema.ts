@@ -15,6 +15,7 @@ export const userProfileSchema = z.object({
   units: z.enum(["F", "C"]).default("F"),
   darkMode: z.boolean().default(false),
   a11yTextScale: z.number().min(0.8).max(1.5).default(1.0),
+  fcmToken: z.string().optional(),
   createdAt: z.date().optional(),
 });
 
