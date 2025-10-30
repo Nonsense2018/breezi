@@ -133,14 +133,14 @@ export default function SignUp() {
 
               <div className="text-center text-sm">
                 <span className="text-muted-foreground">Already have an account? </span>
-                <Button
-                  variant="link"
-                  className="p-0 h-auto"
+                <button
+                  type="button"
+                  className="text-primary hover:underline font-medium"
                   onClick={() => setLocation("/signin")}
                   data-testid="link-signin"
                 >
                   Sign in
-                </Button>
+                </button>
               </div>
             </form>
           </Form>
