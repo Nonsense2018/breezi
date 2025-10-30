@@ -174,14 +174,24 @@ export default function Settings() {
       });
 
       setLocation("/signin");
-    } catch (error) {
+    } catch (error: any) {
       console.error("Account deletion error:", error);
       setDeleting(false);
-      toast({
-        title: "Deletion failed",
-        description: "Could not delete your account. Please try again or contact support.",
-        variant: "destructive",
-      });
+      
+      // Check if re-authentication is required
+      if (error.code === 'auth/requires-recent-login') {
+        toast({
+          title: "Re-authentication required",
+          description: "For security, please sign out and sign back in, then try deleting your account again.",
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Deletion failed",
+          description: "Could not delete your account. Please try again or contact support.",
+          variant: "destructive",
+        });
+      }
     }
   };
 
