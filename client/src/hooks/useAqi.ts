@@ -9,6 +9,7 @@ export interface AqiQueryResult<T> {
   error: Error | null;
   fromCache?: boolean;
   isOffline?: boolean;
+  refetch: () => void;
 }
 
 export function useCurrentAqi(lat?: number, lng?: number): AqiQueryResult<AqiReading> {
@@ -37,6 +38,7 @@ export function useCurrentAqi(lat?: number, lng?: number): AqiQueryResult<AqiRea
     error: query.error,
     fromCache: query.data?.fromCache,
     isOffline: query.data?.isOffline,
+    refetch: query.refetch,
   };
 }
 
@@ -67,6 +69,7 @@ export function useAqiForecast(lat?: number, lng?: number): AqiQueryResult<AqiFo
     error: query.error,
     fromCache: firstItem?.fromCache,
     isOffline: firstItem?.isOffline,
+    refetch: query.refetch,
   };
 }
 
