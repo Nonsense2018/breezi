@@ -8,6 +8,19 @@ Breezi is a Progressive Web App (PWA) designed to help students manage asthma th
 
 ## Recent Updates (October 2025)
 
+**Latest Changes (Debug Session):**
+1. **Configuration Validation System** - Added comprehensive config validation:
+   - Client-side: `client/src/lib/config.ts` validates all environment variables
+   - Server-side: `server/config.ts` validates server configuration
+   - Redacted config logging on startup (shows first/last 4 chars of secrets)
+   - Non-blocking banner (`ConfigBanner.tsx`) warns about missing config (dismissable)
+   - Runtime guards prevent crashes when config is missing
+2. **Firebase Double-Init Prevention** - Uses `getApps()` to prevent re-initialization
+3. **Error Handling Improvements** - Added try-catch blocks to all Firestore operations
+4. **UI Fixes** - Fixed nested anchor tag warning in `BottomNav.tsx`
+
+## Recent Updates (October 2025)
+
 **New Features Implemented:**
 1. **AQI Forecast Visualization** - Multi-day air quality forecasts from AirNow API displayed on home dashboard
 2. **Pollen Data Integration** - Seasonal pollen index tracking (0-12 scale) with top allergen identification

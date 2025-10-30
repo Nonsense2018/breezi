@@ -5,6 +5,9 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import ConfigBanner from "@/components/ConfigBanner";
+import { printConfig } from "@/lib/config";
+import { useEffect } from "react";
 
 // Pages
 import SignIn from "@/pages/SignIn";
@@ -92,11 +95,17 @@ function Router() {
 }
 
 export default function App() {
+  // Print configuration on first render
+  useEffect(() => {
+    printConfig();
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AuthProvider>
           <TooltipProvider>
+            <ConfigBanner />
             <Router />
             <Toaster />
           </TooltipProvider>
