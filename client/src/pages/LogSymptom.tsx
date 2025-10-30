@@ -14,7 +14,10 @@ import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
 import { useLogs } from "@/hooks/useLogs";
-import { X } from "lucide-react";
+import { useCurrentAqi } from "@/hooks/useAqi";
+import { useCurrentPollen } from "@/hooks/usePollen";
+import { useAuth } from "@/contexts/AuthContext";
+import { X, MapPin, Wind } from "lucide-react";
 
 const SEVERITY_LABELS = ["None", "Mild", "Moderate", "Severe"];
 const SYMPTOMS = ["cough", "wheeze", "tightness", "shortness"] as const;
@@ -24,10 +27,21 @@ export default function LogSymptom() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { addLog } = useLogs();
+  const { userProfile } = useAuth();
   const [loading, setLoading] = useState(false);
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
   const [selectedTriggers, setSelectedTriggers] = useState<string[]>([]);
   const [severityIndex, setSeverityIndex] = useState(0);
+
+  // Fetch current AQI and pollen data to auto-attach
+  const { data: aqiData } = useCurrentAqi(
+    userProfile?.defaultLocation?.lat,
+    userProfile?.defaultLocation?.lng
+  );
+  const { data: pollenData } = useCurrentPollen(
+    userProfile?.defaultLocation?.lat,
+    userProfile?.defaultLocation?.lng
+  );
 
   const form = useForm<InsertLogEntry>({
     resolver: zodResolver(insertLogEntrySchema),
@@ -62,19 +76,26 @@ export default function LogSymptom() {
     try {
       const severityMap = ["none", "mild", "moderate", "severe"] as const;
       
+      // Auto-attach current AQI, pollutant, city, and pollen data
       const entry: InsertLogEntry = {
         ...data,
         severity: severityMap[severityIndex],
         symptoms: selectedSymptoms as any,
         triggers: selectedTriggers as any,
         timestamp: new Date(),
+        // Auto-attached environmental data
+        aqi: aqiData?.aqi,
+        pollutant: aqiData?.pollutant,
+        city: aqiData?.city || userProfile?.defaultLocation?.city,
+        zip: userProfile?.defaultLocation?.zip,
+        pollenIndex: pollenData?.index,
       };
 
       await addLog(entry);
 
       toast({
         title: "Log saved",
-        description: "Your symptom log has been recorded.",
+        description: "Your symptom log has been recorded with current air quality data.",
       });
 
       setLocation("/history");
@@ -242,6 +263,41 @@ export default function LogSymptom() {
                 )}
               />
             </Card>
+
+            {/* Auto-attached Environmental Data (readonly) */}
+            {(aqiData || pollenData || userProfile?.defaultLocation) && (
+              <Card className="p-6 space-y-3 bg-muted/30">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Wind className="w-4 h-4" />
+                  <span>Environmental data (auto-attached)</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {aqiData && (
+                    <>
+                      <Badge variant="secondary" data-testid="badge-aqi-attached">
+                        AQI: {aqiData.aqi}
+                      </Badge>
+                      {aqiData.pollutant && (
+                        <Badge variant="secondary" data-testid="badge-pollutant-attached">
+                          {aqiData.pollutant}
+                        </Badge>
+                      )}
+                    </>
+                  )}
+                  {(aqiData?.city || userProfile?.defaultLocation?.city) && (
+                    <Badge variant="secondary" data-testid="badge-city-attached">
+                      <MapPin className="w-3 h-3 mr-1" />
+                      {aqiData?.city || userProfile?.defaultLocation?.city}
+                    </Badge>
+                  )}
+                  {pollenData && (
+                    <Badge variant="secondary" data-testid="badge-pollen-attached">
+                      Pollen: {pollenData.index}/12
+                    </Badge>
+                  )}
+                </div>
+              </Card>
+            )}
 
             {/* Submit */}
             <Button

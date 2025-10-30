@@ -4,25 +4,73 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useLogs } from "@/hooks/useLogs";
 import AchievementBadges from "@/components/achievements/AchievementBadges";
 import RiskScoreCard from "@/components/analytics/RiskScoreCard";
 import { analyzeRisk } from "@/lib/riskAnalysis";
 import { useCurrentAqi } from "@/hooks/useAqi";
 import { useAuth } from "@/contexts/AuthContext";
-import { Download, Calendar, Filter } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { Download, Calendar, Filter, MoreVertical, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { useState } from "react";
 
 export default function History() {
-  const { logs, loading } = useLogs();
+  const { logs, loading, deleteLog } = useLogs();
   const { userProfile } = useAuth();
+  const { toast } = useToast();
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [logToDelete, setLogToDelete] = useState<string | null>(null);
+  
   const { data: aqiData } = useCurrentAqi(
     userProfile?.defaultLocation?.lat,
     userProfile?.defaultLocation?.lng
   );
   
   const riskAnalysis = analyzeRisk(logs, aqiData?.aqi);
+
+  const handleDeleteClick = (logId: string) => {
+    setLogToDelete(logId);
+    setDeleteDialogOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!logToDelete) return;
+    
+    try {
+      await deleteLog(logToDelete);
+      toast({
+        title: "Log deleted",
+        description: "Your symptom log has been removed.",
+      });
+    } catch (error) {
+      toast({
+        title: "Delete failed",
+        description: "Could not delete log. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setDeleteDialogOpen(false);
+      setLogToDelete(null);
+    }
+  };
 
   const severityColors = {
     none: "#22c55e",
@@ -218,17 +266,36 @@ export default function History() {
             logs.slice(0, 10).map((log) => (
               <Card key={log.id} className="p-4" data-testid={`log-entry-${log.id}`}>
                 <div className="flex items-start justify-between mb-3">
-                  <Badge
-                    style={{
-                      backgroundColor: severityColors[log.severity],
-                      color: "white",
-                    }}
-                  >
-                    {log.severity}
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">
-                    {format(new Date(log.timestamp), "MMM d, h:mm a")}
-                  </span>
+                  <div className="flex items-center gap-3 flex-1">
+                    <Badge
+                      style={{
+                        backgroundColor: severityColors[log.severity],
+                        color: "white",
+                      }}
+                    >
+                      {log.severity}
+                    </Badge>
+                    <span className="text-xs text-muted-foreground">
+                      {format(new Date(log.timestamp), "MMM d, h:mm a")}
+                    </span>
+                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" data-testid={`button-log-menu-${log.id}`}>
+                        <MoreVertical className="w-4 h-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem 
+                        onClick={() => handleDeleteClick(log.id)}
+                        className="text-destructive"
+                        data-testid={`button-delete-${log.id}`}
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" />
+                        Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
 
                 {log.symptoms.length > 0 && (
@@ -259,6 +326,27 @@ export default function History() {
           )}
         </div>
       </div>
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete log entry?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete your symptom log entry.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={confirmDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <BottomNav />
     </div>

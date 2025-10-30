@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { collection, query, orderBy, addDoc, deleteDoc, doc, onSnapshot, Timestamp } from "firebase/firestore";
+import { collection, query, orderBy, addDoc, updateDoc, deleteDoc, doc, onSnapshot, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import type { LogEntry, InsertLogEntry } from "@shared/schema";
@@ -55,6 +55,19 @@ export function useLogs() {
     await addDoc(logsRef, docData);
   };
 
+  const updateLog = async (logId: string, updates: Partial<InsertLogEntry>) => {
+    if (!user) throw new Error("Not authenticated");
+
+    const logRef = doc(db, "logs", user.uid, "entries", logId);
+    
+    // Convert timestamp to Firestore Timestamp if present
+    const docData = updates.timestamp 
+      ? { ...updates, timestamp: Timestamp.fromDate(updates.timestamp) }
+      : updates;
+    
+    await updateDoc(logRef, docData);
+  };
+
   const deleteLog = async (logId: string) => {
     if (!user) throw new Error("Not authenticated");
 
@@ -67,6 +80,7 @@ export function useLogs() {
     loading,
     error,
     addLog,
+    updateLog,
     deleteLog,
   };
 }

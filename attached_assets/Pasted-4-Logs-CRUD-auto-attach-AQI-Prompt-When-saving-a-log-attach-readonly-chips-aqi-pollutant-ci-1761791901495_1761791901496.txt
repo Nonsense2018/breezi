@@ -1,0 +1,66 @@
+4) Logs CRUD & auto-attach AQI
+
+Prompt:
+When saving a log, attach readonly chips: aqi, pollutant, city, pollenIndex?. Ensure Firestore write schema matches. Implement edit/delete. Add form validation (required fields, puffs numeric if inhalerUsed). After save, toast success and refresh History.
+
+5) History filters & charts
+
+Prompt:
+Wire filters (date range, severity, triggers) to the query. Ensure charts update:
+
+Line: severity vs date.
+
+Bar: entries by AQI buckets (0–50/51–100/101–150/151–200/200+).
+
+Pie/Bar: inhaler use frequency.
+Add empty-state UI. Export CSV of filtered rows.
+
+6) Alerts UI + Cloud Functions
+
+Prompt:
+Ensure alerts/{uid}/rules list shows threshold/categories/locations/schedule/enabled. Editor modal validates inputs. Implement callable sendTestNotification. Scheduled function loops users → fetch AQI → compare to rule/user threshold → multicast to users/{uid}/tokens/*. Add idempotency and token cleanup on send errors. Log metrics.
+
+7) Web push tokens lifecycle
+
+Prompt:
+On permission grant, register FCM, store token under users/{uid}/tokens/{token}. On logout or permission revoke, delete token doc. Handle token refresh. Test: block notifications → show CTA to enable.
+
+8) Map & default location
+
+Prompt:
+Map loads with AQI markers/heat. Search city/ZIP, center map; marker click opens sheet (site, AQI, pollutant, small trend). “Set as default” updates user; Home reflects change. Handle API/rate-limit errors gracefully.
+
+9) Settings & accessibility
+
+Prompt:
+Persist °F/°C, dark mode, text size, color-blind safe palette. Ensure AQI chips remain readable in both themes. Add ARIA labels; keyboard focus rings. Test scaling at 1.4× without layout break.
+
+10) PWA & offline
+
+Prompt:
+Verify manifest/icons; install prompt; standalone mode. Service worker (Workbox): precache shell, runtime cache AQI requests (stale-while-revalidate), version bump on deploy. Offline reload shows shell + cached AQI; no 404s. Add update toast on new SW.
+
+11) Firestore security rules
+
+Prompt:
+Use Rules Playground:
+
+Owner can read/write own users, logs, alerts.
+
+Cross-user read/write → PERMISSION_DENIED.
+Add tests or script to assert denials. Harden rules for nested docs.
+
+12) Resilience & perf
+
+Prompt:
+Simulate Slow 3G; ensure spinners/timeouts, no duplicate requests. Handle API key invalid → banner + fallback cache. Lighthouse: PWA installable, Performance ≥70, Accessibility ≥90. Fix largest layout shifts & unoptimized images if any.
+
+13) DX: errors & logs
+
+Prompt:
+Standardize error boundaries and toast messages. Add console logging only in dev; redact secrets. Provide a concise TEST REPORT: each AC pass/fail, fix applied, commit IDs.
+
+14) Final readiness check
+
+Prompt:
+Run the full E2E flow automatically (script where possible). Attach screenshots of: Auth, Home (with AQI), Log save, History charts, Alerts test notification, Map set default, Settings dark mode, PWA installed. Output “READY ✅” only if all AC pass; else list blockers with exact file:line and proposed diff.
